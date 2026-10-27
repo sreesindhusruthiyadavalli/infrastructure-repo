@@ -124,6 +124,42 @@ Expected behavior:
 
 That is the same distributed-systems distinction you practiced earlier, but now it is happening through a real reverse proxy and TLS endpoint.
 
+## Service supervision drill
+
+This step shows how container supervision behaves when the app is restarted and comes back gradually.
+
+```bash
+./scripts/smoke_test_service_supervision.sh
+```
+
+Expected behavior:
+
+- the service is restarted with `docker compose restart demo-service`
+- liveness comes back before readiness is fully restored
+- readiness may briefly fail again while the app is warming up and reconnecting to dependencies
+- the app eventually becomes ready again once the dependency checks pass
+
+This is the operational version of the same principle: a restarted process can be alive before it is ready to receive traffic.
+
+## Full end-to-end recovery lab
+
+This final drill combines the reverse proxy, TLS, dependency failures, and recovery behavior into one end-to-end exercise.
+
+```bash
+./scripts/smoke_test_full_recovery_lab.sh
+```
+
+The script demonstrates the sequence:
+
+1. start the full stack through the TLS proxy
+2. confirm the service is live and ready
+3. stop Redis and watch the app remain live while readiness drops
+4. recover Redis and watch readiness return
+5. stop Postgres and repeat the same pattern
+6. recover Postgres and confirm the final traffic-ready state
+
+This is the closest thing to a real distributed-systems failure drill: a process can be alive, the proxy can be healthy, and traffic can still fail because the true dependencies are not ready.
+
 ## Practice exercises
 
 1. Run `openssl x509 -in proxy-lab/certs/demo.internal.test.crt -text -noout` and inspect the SAN entries.

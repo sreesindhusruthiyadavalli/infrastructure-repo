@@ -1,10 +1,12 @@
 import importlib.util
 import pathlib
 import socket
+import subprocess
 import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import patch
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -168,6 +170,8 @@ class HealthCheckTests(unittest.TestCase):
 
             def serve_once():
                 conn, _ = listener.accept()
+                conn.recv(1024)
+                conn.sendall(b"+PONG\r\n")
                 conn.close()
                 accepted.set()
 
@@ -180,6 +184,24 @@ class HealthCheckTests(unittest.TestCase):
             listener.close()
 
         self.assertFalse(module.check_redis_dependency("127.0.0.1", 1, timeout=0.2))
+
+    def test_redis_dependency_uses_ping_probe(self):
+        import importlib.util
+        import pathlib
+
+        demo_service_path = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "demo_service.py"
+        spec = importlib.util.spec_from_file_location("demo_service", demo_service_path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader is not None
+        spec.loader.exec_module(module)
+
+        with patch.object(module.shutil, "which", return_value="/usr/bin/redis-cli"), patch.object(
+            module.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(args=["redis-cli", "PING"], returncode=0, stdout="PONG\n", stderr=""),
+        ) as mock_run:
+            self.assertTrue(module.check_redis_dependency("redis", 6379, timeout=1.0))
+            mock_run.assert_called_once()
 
     def test_demo_service_postgres_dependency_check(self):
         import importlib.util
@@ -213,6 +235,24 @@ class HealthCheckTests(unittest.TestCase):
             listener.close()
 
         self.assertFalse(module.check_postgres_dependency("127.0.0.1", 1, timeout=0.2))
+
+    def test_postgres_dependency_uses_pg_isready_probe(self):
+        import importlib.util
+        import pathlib
+
+        demo_service_path = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "demo_service.py"
+        spec = importlib.util.spec_from_file_location("demo_service", demo_service_path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader is not None
+        spec.loader.exec_module(module)
+
+        with patch.object(module.shutil, "which", return_value="/usr/bin/pg_isready"), patch.object(
+            module.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(args=["pg_isready"], returncode=0, stdout="accepting connections", stderr=""),
+        ) as mock_run:
+            self.assertTrue(module.check_postgres_dependency("postgres", 5432, timeout=1.0))
+            mock_run.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -4,22 +4,62 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import socket
+import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
 def check_redis_dependency(redis_host: str = "redis", redis_port: int = 6379, timeout: float = 1.0) -> bool:
+    redis_cli = shutil.which("redis-cli")
+    if redis_cli:
+        try:
+            result = subprocess.run(
+                [redis_cli, "-h", redis_host, "-p", str(redis_port), "PING"],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            output = (result.stdout or "") + (result.stderr or "")
+            return result.returncode == 0 and "PONG" in output
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
     try:
         with socket.create_connection((redis_host, redis_port), timeout=timeout) as sock:
             sock.settimeout(timeout)
-            time.sleep(0.05)
-            return True
+            sock.sendall(b"PING\r\n")
+            response = sock.makefile("rb").readline()
+            return response.strip() == b"+PONG"
     except OSError:
         return False
 
 
-def check_postgres_dependency(postgres_host: str = "postgres", postgres_port: int = 5432, timeout: float = 1.0) -> bool:
+def check_postgres_dependency(
+    postgres_host: str = "postgres",
+    postgres_port: int = 5432,
+    timeout: float = 1.0,
+    postgres_user: str | None = None,
+    postgres_db: str | None = None,
+) -> bool:
+    postgres_user = postgres_user or os.getenv("POSTGRES_USER", "appuser")
+    postgres_db = postgres_db or os.getenv("POSTGRES_DB", "appdb")
+    pg_isready = shutil.which("pg_isready")
+    if pg_isready:
+        try:
+            result = subprocess.run(
+                [pg_isready, "-h", postgres_host, "-p", str(postgres_port), "-U", postgres_user, "-d", postgres_db],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            return result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
     try:
         with socket.create_connection((postgres_host, postgres_port), timeout=timeout) as sock:
             sock.settimeout(timeout)

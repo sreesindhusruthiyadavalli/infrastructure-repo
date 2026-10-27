@@ -9,6 +9,11 @@ The first lab focuses on a core distributed-systems concern: determining whether
 - `scripts/health_check.py`: checks TCP, generic HTTP, liveness, and readiness targets with retries and JSON output
 - `scripts/demo_service.py`: demo service that is live before it becomes ready, and now also checks Redis dependency readiness
 - `scripts/smoke_test_proxy_lab_with_redis.sh`: exercises Redis failure and recovery through the reverse proxy
+- `scripts/smoke_test_redis_probe_outage.sh`: shows a real Redis `PING` failure and the app's readiness drop
+- `scripts/smoke_test_postgres_probe_outage.sh`: shows a real PostgreSQL `pg_isready` failure and the app's readiness drop
+- `scripts/smoke_test_redis_and_postgres_probe_outage.sh`: exercises both real dependency probes in one recovery drill
+- `scripts/smoke_test_service_supervision.sh`: restarts the demo service and observes liveness vs readiness during supervision-driven recovery
+- `scripts/smoke_test_full_recovery_lab.sh`: runs the complete end-to-end outage and recovery drill through the TLS proxy
 - `docker-compose.yml`: Compose-managed reverse proxy lab with restart policies, health checks, and Redis dependency ordering
 - `proxy-lab/nginx/default.conf`: Nginx TLS reverse proxy for the demo service
 - `scripts/generate_local_certs.sh`: creates a local certificate for `demo.internal.test`
@@ -56,6 +61,26 @@ Run the Redis dependency failure and recovery smoke test:
 
 ```bash
 ./scripts/smoke_test_proxy_lab_with_redis.sh
+```
+
+Run the direct dependency-probe outage drills:
+
+```bash
+./scripts/smoke_test_redis_probe_outage.sh
+./scripts/smoke_test_postgres_probe_outage.sh
+./scripts/smoke_test_redis_and_postgres_probe_outage.sh
+```
+
+Run the supervision/restart drill:
+
+```bash
+./scripts/smoke_test_service_supervision.sh
+```
+
+Run the full end-to-end recovery lab:
+
+```bash
+./scripts/smoke_test_full_recovery_lab.sh
 ```
 
 ## Why start here

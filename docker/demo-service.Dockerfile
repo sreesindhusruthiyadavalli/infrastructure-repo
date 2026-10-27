@@ -4,6 +4,10 @@ WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1
 
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends redis-tools postgresql-client && \
+    rm -rf /var/lib/apt/lists/*
+
 COPY scripts/demo_service.py /app/demo_service.py
 
 EXPOSE 8080
