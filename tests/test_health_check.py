@@ -181,6 +181,39 @@ class HealthCheckTests(unittest.TestCase):
 
         self.assertFalse(module.check_redis_dependency("127.0.0.1", 1, timeout=0.2))
 
+    def test_demo_service_postgres_dependency_check(self):
+        import importlib.util
+        import pathlib
+
+        demo_service_path = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "demo_service.py"
+        spec = importlib.util.spec_from_file_location("demo_service", demo_service_path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader is not None
+        spec.loader.exec_module(module)
+
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+
+        try:
+            accepted = threading.Event()
+
+            def serve_once():
+                conn, _ = listener.accept()
+                conn.close()
+                accepted.set()
+
+            thread = threading.Thread(target=serve_once)
+            thread.daemon = True
+            thread.start()
+            self.assertTrue(module.check_postgres_dependency("127.0.0.1", port, timeout=1.0))
+            self.assertTrue(accepted.is_set())
+        finally:
+            listener.close()
+
+        self.assertFalse(module.check_postgres_dependency("127.0.0.1", 1, timeout=0.2))
+
 
 if __name__ == "__main__":
     unittest.main()

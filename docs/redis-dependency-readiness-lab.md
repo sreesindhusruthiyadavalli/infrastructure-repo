@@ -1,8 +1,8 @@
-# Redis Dependency-Aware Readiness Lab
+# Dependency-Aware Readiness Lab
 
-This lab turns the live-vs-ready learning into a more realistic distributed-systems pattern.
+This lab turns the live-vs-ready learning into a realistic distributed-systems exercise.
 
-The service process may still be alive while it cannot serve traffic because it depends on Redis. That is the difference between liveness and readiness in practice.
+The core idea is simple: a service process may still be alive while it is not ready to serve traffic because one or more dependencies are failing. That is the difference between liveness and readiness in practice.
 
 ## What you will learn
 
@@ -10,24 +10,25 @@ The service process may still be alive while it cannot serve traffic because it 
 2. What `condition: service_healthy` means
 3. The difference between liveness and readiness probes
 4. How a service can be alive but still not ready
-5. How to exercise a real failure and recovery cycle with Redis
+5. How to exercise a real failure and recovery cycle with Redis and Postgres
 
-## Files involved in this Redis dependency lab
+## Files involved in this lab
 
-- `docker-compose.yml`: defines the Redis service and the `depends_on` startup dependency
-- `scripts/demo_service.py`: checks whether Redis is reachable and changes `/ready` based on that
-- `scripts/smoke_test_proxy_lab_with_redis.sh`: exercise the failure/recovery loop end-to-end
-- `tests/test_health_check.py`: verifies the dependency check and live-vs-ready behavior locally
-- `docs/reverse-proxy-tls-lab.md`: the earlier reverse proxy and TLS context for the lab setup
+- `docker-compose.yml`: defines Redis, Postgres, the startup dependency order, and service health checks
+- `scripts/demo_service.py`: checks dependency reachability and changes `/ready` accordingly
+- `scripts/smoke_test_proxy_lab_with_redis.sh`: Redis failure/recovery drill
+- `scripts/smoke_test_proxy_lab_with_postgres.sh`: Postgres failure/recovery drill
+- `tests/test_health_check.py`: verifies the liveness/readiness behavior and dependency checks locally
+- `docs/reverse-proxy-tls-lab.md`: the earlier reverse proxy and TLS context for the service setup
 
-## Why Redis makes this interesting
+## Why this matters
 
-A service can be running but not usable if it depends on a backing store such as Redis.
+A service can be running but not usable if it depends on Redis, Postgres, or any other upstream component.
 
-That is the usual production pattern:
+The usual production pattern is:
 
 - the process is alive
-- the dependency is not reachable
+- a dependency is not reachable
 - therefore the service is not ready to serve traffic
 
 This is why checking only a port or process state is not enough.
@@ -39,9 +40,10 @@ The demo service in `scripts/demo_service.py` implements two endpoints:
 - `/live`: returns `200` if the process is alive
 - `/ready`: returns `200` only when:
   - the startup wait window is complete, and
-  - Redis is reachable
+  - Redis is reachable, and
+  - Postgres is reachable
 
-If Redis is unavailable, `/ready` returns `503` even though `/live` still works.
+If either dependency is unavailable, `/ready` returns `503` even though `/live` still works.
 
 That maps directly to the distributed-systems idea:
 
@@ -56,11 +58,15 @@ In `docker-compose.yml`, the app service is configured like this:
 depends_on:
   redis:
     condition: service_healthy
+  postgres:
+    condition: service_healthy
 ```
 
 This means:
 
 - start the Redis container
+- wait until its healthcheck passes
+- start the Postgres container
 - wait until its healthcheck passes
 - then start the dependent service
 
@@ -70,7 +76,9 @@ It is not the same as the runtime readiness of the application itself.
 
 ### What is `service_healthy`?
 
-It means the dependency has passed its healthcheck. In this repo, Redis uses:
+It means the dependency has passed its healthcheck.
+
+For Redis:
 
 ```yaml
 healthcheck:
@@ -81,7 +89,18 @@ healthcheck:
   start_period: 2s
 ```
 
-If `redis-cli ping` succeeds, Redis is marked healthy.
+For Postgres:
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+  interval: 5s
+  timeout: 2s
+  retries: 5
+  start_period: 5s
+```
+
+If those commands succeed, the dependency is marked healthy.
 
 ### `service_started` vs `service_healthy`
 
@@ -105,7 +124,7 @@ Typical meaning:
 - if the process is dead, restart it
 - if it is alive, keep it running
 
-This is not a proof that the service is usable yet.
+This is not a proof that the service can handle traffic.
 
 ### ReadinessProbe
 
@@ -124,9 +143,9 @@ Typical meaning:
 
 A service can be live but not ready.
 
-That is exactly what this Redis lab demonstrates.
+That is exactly what this lab demonstrates.
 
-## Step-by-step exercise
+## Step-by-step experiment
 
 Run the stack:
 
@@ -145,9 +164,9 @@ curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://de
 Expected result:
 
 - `/live` returns `200`
-- `/ready` returns `200` once Redis is healthy and the warmup passes
+- `/ready` returns `200` once warmup finishes and both dependencies are reachable
 
-### Failure mode
+### Redis failure mode
 
 Stop Redis:
 
@@ -169,9 +188,9 @@ Expected result:
 
 That is the key learning moment.
 
-It proves the service is alive but not ready.
+It proves the service is alive but not ready because Redis is down.
 
-### Recovery
+### Redis recovery
 
 Start Redis again:
 
@@ -189,29 +208,92 @@ Expected result:
 
 - `/ready` returns `200`
 
-That demonstrates recovery: the dependency is back and readiness is restored.
+### Postgres failure and recovery
 
-## Smoke test script for this lab
+The same pattern applies to Postgres: a live app can remain live while `/ready` fails because the dependency is unavailable.
 
-We added a dedicated script:
+The dedicated Postgres smoke script covers the full sequence:
+
+```bash
+./scripts/smoke_test_proxy_lab_with_postgres.sh
+```
+
+This script shows the same learning arc as Redis:
+
+- app stays alive
+- readiness becomes `503` while Postgres is down
+- readiness returns to `200` after Postgres recovers
+
+## Smoke test scripts for this lab
+
+We added dedicated scripts for each dependency drill:
 
 - `scripts/smoke_test_proxy_lab_with_redis.sh`
-
-It runs the failure/recovery exercise automatically.
+- `scripts/smoke_test_proxy_lab_with_postgres.sh`
 
 Usage:
 
 ```bash
 ./scripts/smoke_test_proxy_lab_with_redis.sh
+./scripts/smoke_test_proxy_lab_with_postgres.sh
 ```
 
-This script intentionally shows the exact lifecycle we want to teach:
+These scripts intentionally show the lifecycle we want to teach:
 
 1. baseline liveness and readiness
-2. Redis shutdown
+2. dependency shutdown
 3. readiness failure while liveness remains healthy
-4. Redis restart
+4. dependency restart
 5. readiness recovery
+
+## Combined failure/recovery drill
+
+This is the full learning pattern for both dependencies together:
+
+```bash
+cd /Users/sryadava/Documents/Sruthi/Python/infrastructure-repo
+
+echo '--- normal startup ---'
+docker compose up -d --build --force-recreate
+
+echo '--- live ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/live'
+
+echo '--- ready ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/ready'
+
+echo '--- stop redis ---'
+docker compose stop redis
+
+echo '--- live while redis down ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/live'
+
+echo '--- ready while redis down ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/ready'
+
+echo '--- start redis ---'
+docker compose start redis
+
+echo '--- ready after redis restart ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/ready'
+
+echo '--- stop postgres ---'
+docker compose stop postgres
+
+echo '--- live while postgres down ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/live'
+
+echo '--- ready while postgres down ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/ready'
+
+echo '--- start postgres ---'
+docker compose start postgres
+
+echo '--- ready after postgres restart ---'
+curl -sS -i --resolve 'demo.internal.test:8443:127.0.0.1' --insecure 'https://demo.internal.test:8443/ready'
+```
+
+This is the combined Redis + Postgres failure/recovery drill and is the clearest way to learn dependency-aware readiness.
 
 ## The big lesson
 
@@ -221,13 +303,15 @@ This is the heart of distributed systems reliability:
 - health checks make dependency readiness visible
 - runtime probes tell us whether the service should receive traffic
 - a dependency outage can make a service live but not ready
+- recovery is not just “process is running”; it is “the dependency is back and readiness is restored”
 
 That is the difference between a process that is running and a service that is actually safe to route traffic to.
 
 ## Practice prompts
 
 1. Change the warmup time in `docker-compose.yml` and observe the readiness delay.
-2. Stop Redis and see whether `/live` remains `200` while `/ready` fails.
-3. Compare `depends_on` startup behavior with runtime `/ready` behavior.
-4. Explain the difference between Compose startup gating and Kubernetes readiness checks.
-5. Write down the sequence of events: startup -> dependency healthy -> ready -> dependency fails -> not ready -> dependency recovers -> ready again.
+2. Stop Redis and confirm `/live` remains `200` while `/ready` fails.
+3. Stop Postgres and confirm `/live` remains `200` while `/ready` fails.
+4. Compare `depends_on` startup behavior with runtime `/ready` behavior.
+5. Explain the difference between Compose startup gating and Kubernetes readiness checks.
+6. Write down the sequence of events: startup -> dependencies healthy -> ready -> dependency fails -> not ready -> dependency recovers -> ready again.

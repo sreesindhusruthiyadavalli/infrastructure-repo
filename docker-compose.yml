@@ -12,6 +12,23 @@ services:
       retries: 5
       start_period: 2s
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: infra-postgres
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+      start_period: 5s
+
   demo-service:
     build:
       context: .
@@ -20,10 +37,14 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
       READY_AFTER: "10"
       REDIS_HOST: "redis"
       REDIS_PORT: "6379"
+      POSTGRES_HOST: "postgres"
+      POSTGRES_PORT: "5432"
     restart: unless-stopped
     healthcheck:
       test:
