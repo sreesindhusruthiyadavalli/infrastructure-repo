@@ -78,7 +78,7 @@ Learn:
 ### 2.5 CI/CD
 Learn to build safe deployment pipelines.
 
-Understand:
+Understand:an
 - build/test/lint workflows
 - artifact promotion
 - approval gates
@@ -166,7 +166,7 @@ This roadmap is designed to help you build confidence and portfolio value withou
 
 ## Month 1: foundations + cloud + IaC
 
-### Week 1-2: Linux, networking, scripting
+### Week 1-2: Linux, networking, and scripting
 Focus:
 - Linux fundamentals
 - SSH and access
@@ -175,16 +175,23 @@ Focus:
 - logs and troubleshooting
 - DNS, routing, NAT, HTTP, TLS
 - Bash and Python basics
+- `curl`, `ping`, `dig`, `ss`, `netstat`, `openssl`, and basic packet troubleshooting
 
 Hands-on projects:
-- Build a Linux VM
-- Configure Nginx with TLS
-- Write a health check script that verifies a service is up
-- Build a simple log-analysis script
+- Build a Linux VM or a local VM/container environment and practice basic shell navigation and service management
+- Configure Nginx with TLS and verify the endpoint with `curl`
+- Write a health check script that verifies a service is up and reports pass/fail cleanly
+- Build a simple log-analysis script that summarizes failures from a service log
+- Practice DNS and port checks with `dig`, `nslookup`, `curl --resolve`, and `ss -tulpn`
+- Review process and file permissions with `ps`, `ls -l`, `chmod`, and `chown`
 
 Deliverable:
 - a repository called `infra-basics-lab`
-- contains setup instructions, scripts, and troubleshooting notes
+- contains setup instructions, scripts, troubleshooting notes, and a short OS/networking checklist
+
+This is the explicit foundation block that the current container and proxy work should sit on top of. It is okay to keep the container lab as the main project, but the OS/networking lab should be treated as the required prerequisite for the rest of the roadmap.
+
+For the practical lab content, see [docs/foundation-week-01-linux-networking.md](docs/foundation-week-01-linux-networking.md) and the mapping guide in [docs/infra-basics-mapping.md](docs/infra-basics-mapping.md).
 
 ### Week 3-4: Cloud + Terraform
 Choose one cloud: AWS, Azure, or GCP.
@@ -221,6 +228,7 @@ Focus:
 - secrets handling
 - Docker Compose
 - service dependency patterns
+- local DNS and service discovery for multi-service stacks
 
 Hands-on project:
 - Containerize a multi-service app with:
@@ -229,9 +237,19 @@ Hands-on project:
   - Postgres
   - Redis
 - Use Docker Compose for local orchestration
+- Add dependency-aware readiness checks and observe the difference between liveness and readiness
+
+Companion mini-lab: API contract safety with Twitter-style IDs
+- Build a small ingestion flow that consumes an external JSON payload where IDs are sent as strings rather than integers
+- Store the original ID as a string at the boundary, then validate it before any conversion
+- Demonstrate the failure mode when a 64-bit ID is converted unsafely or treated as a number too early
+- Log and alert on malformed payloads and schema drift
 
 Deliverable:
 - project: `containerized-multi-service-app`
+- companion lab: `api-contract-safety-lab`
+
+This is the best place to add the Twitter-style ID problem because you already have the service dependency and readiness foundation by this stage, and the issue is about infrastructure-grade data contracts rather than basic networking.
 
 ### Week 7-8: CI/CD and release safety
 Focus:
