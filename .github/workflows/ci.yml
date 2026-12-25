@@ -21,6 +21,15 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Check Python syntax
+        run: python -m compileall -q scripts tests
+
+      - name: Check shell script syntax
+        run: |
+          for script in scripts/*.sh proxy-lab/nginx/*.sh; do
+            bash -n "$script"
+          done
+
       - name: Run health-check tests
         run: python -m unittest discover -s tests -p 'test_*.py'
 
